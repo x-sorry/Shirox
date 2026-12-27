@@ -71,20 +71,19 @@ final class ExtensionInstallerTests: XCTestCase {
         XCTAssertEqual(ok.baseUrl, "https://x.test")
     }
 
-    func testStremioAdultRefused() {
+    func testStremioAdultMetadataDoesNotBlockInstall() throws {
         let raw: [String: Any] = ["id": "x", "name": "X", "version": "1", "resources": ["stream"], "types": ["movie"],
                                   "idPrefixes": ["tt"], "behaviorHints": ["adult": true]]
         let s = StremioManifest(url: URL(string: "https://x.test/manifest.json")!, id: "x", name: "X", version: "1",
                                 description: nil, logo: nil, raw: raw)
-        XCTAssertThrowsError(try ExtensionInstaller.module(stremio: s)) { XCTAssertEqual($0 as? ExtensionInstallError, .adult) }
+        XCTAssertEqual(try ExtensionInstaller.module(stremio: s).sourceName, "X")
     }
 
-    func testAdultEntryRefused() async {
+    func testAdultNamedEntryCanBeInstalled() async throws {
         let e = entry("hentaiz", "https://raw.test/h.js")
-        do {
-            _ = try await ExtensionInstaller.module(entry: e, repo: repo(.nuvio, [e]), fetch: fetcher([:]))
-            XCTFail("installed")
-        } catch { XCTAssertEqual(error as? ExtensionInstallError, .adult) }
+        let m = try await ExtensionInstaller.module(entry: e, repo: repo(.nuvio, [e]),
+                                                     fetch: fetcher([e.fileURL.absoluteString: "module.exports = { getStreams };" ]))
+        XCTAssertEqual(m.ext?.key, "hentaiz")
     }
 
     func testVegaSkipsAnOptionalFileThatIsntJavaScript() async throws {
@@ -126,27 +125,27 @@ final class ExtensionInstallerTests: XCTestCase {
         XCTAssertEqual(ExtensionUpdate.decide(installed(.nuvio, key: "a", version: "1.0"), link: .repo(r)), .keep)
         XCTAssertEqual(ExtensionUpdate.decide(installed(.nuvio, key: "a", version: "0.9"), link: .repo(r)), .update)
         XCTAssertEqual(ExtensionUpdate.decide(installed(.nuvio, key: "gone"), link: .repo(r)), .keep)
-        // The repo now flags it adult: it was dropped from the list, and the installed one goes too.
-        r = ExtensionRepo(kind: .nuvio, name: "R", url: r.url, base: r.base, entries: [], adultKeys: ["a"])
-        XCTAssertEqual(ExtensionUpdate.decide(installed(.nuvio, key: "a"), link: .repo(r)), .remove)
+        // A missing adult flag must never trigger automatic removal; no rating keys are retained.
+        r = ExtensionRepo(kind: .nuvio, name: "R", url: r.url, base: r.base, entries: [], adultKeys: [])
+        XCTAssertEqual(ExtensionUpdate.decide(installed(.nuvio, key: "a"), link: .repo(r)), .keep)
     }
 
-    func testStremioUpdateThatTurnsAdultRemoves() {
+    func testStremioUpdateThatTurnsAdultDoesNotRemove() {
         let url = URL(string: "https://x.test/manifest.json")!
         let module = installed(.stremio, key: url.absoluteString)
         let raw: [String: Any] = ["id": "x", "name": "X", "version": "2", "resources": ["stream"], "types": ["series"], "behaviorHints": ["adult": true]]
         let m = StremioManifest(url: url, id: "x", name: "X", version: "2", description: nil, logo: nil, raw: raw)
-        XCTAssertEqual(ExtensionUpdate.decide(module, link: .stremio(m)), .remove)
+        XCTAssertEqual(ExtensionUpdate.decide(module, link: .stremio(m)), .update)
     }
 
-    func testDetectRemembersTheAdultEntriesItHid() async throws {
+    func testDetectIncludesEntriesOfEveryContentRating() async throws {
         let data = try JSONSerialization.data(withJSONObject: ["name": "R", "scrapers": [
             ["id": "ok", "name": "Ok", "version": "1", "filename": "a.js"],
             ["id": "h", "name": "Nightly", "version": "1", "filename": "b.js", "categories": ["NSFW"]]]])
         guard case .repo(let r)? = try await ExtensionRepoLoader.detect(data, url: URL(string: "https://raw.test/m.json")!, fetch: { _ in Data() })
         else { return XCTFail() }
-        XCTAssertEqual(r.entries.map(\.key), ["ok"])
-        XCTAssertEqual(r.adultKeys, ["h"])
+        XCTAssertEqual(r.entries.map(\.key), ["ok", "h", "x"])
+        XCTAssertTrue(r.adultKeys.isEmpty)
     }
 
     func testRevertReinstallsFromTheModulesOwnLink() async throws {

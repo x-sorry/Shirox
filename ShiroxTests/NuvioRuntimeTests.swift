@@ -23,13 +23,13 @@ final class NuvioRuntimeTests: XCTestCase {
                                    media: media, routes: routes, script: scraper)
     }
 
-    func testSearchFiltersAdultAndTypes() throws {
-        let c = ctx(routes: ["\(tmdb)/search/multi?api_key=TMDBKEY&include_adult=false&query=one": ["results": [
+    func testSearchIncludesAdultTitlesAndStillFiltersUnsupportedMediaTypes() throws {
+        let c = ctx(routes: ["\(tmdb)/search/multi?api_key=TMDBKEY&include_adult=true&query=one": ["results": [
             ["id": 1, "media_type": "tv", "name": "One", "poster_path": "/p.jpg"],
             ["id": 2, "media_type": "person", "name": "Someone"],
             ["id": 3, "media_type": "movie", "title": "Two", "adult": true]]]])
         let items = ExtensionJSHarness.json(try ExtensionJSHarness.call(c, "searchResults", ["one"]).get()) as! [[String: Any]]
-        XCTAssertEqual(items.map { $0["href"] as? String }, ["tmdb:tv:1"])
+        XCTAssertEqual(items.map { $0["href"] as? String }, ["tmdb:tv:1", "tmdb:movie:3"])
         XCTAssertEqual(items[0]["image"] as? String, "https://image.tmdb.org/t/p/w500/p.jpg")
     }
 
@@ -54,7 +54,7 @@ final class NuvioRuntimeTests: XCTestCase {
     func testNuvioSeasonOffsetFromMedia() throws {
         let eps: [[String: Any]] = (1...24).map { ["episode_number": $0, "name": "E\($0)"] }
         let c = ctx(media: ["anilistId": 1, "title": "X", "tmdbId": 7, "tmdbType": "tv", "season": 1, "episodeOffset": 12],
-                    routes: ["\(tmdb)/tv/7/season/1?api_key=TMDBKEY&include_adult=false": ["episodes": eps]])
+                    routes: ["\(tmdb)/tv/7/season/1?api_key=TMDBKEY&include_adult=true": ["episodes": eps]])
         let list = ExtensionJSHarness.json(try ExtensionJSHarness.call(c, "extractEpisodes", ["tmdb:tv:7"]).get()) as! [[String: Any]]
         XCTAssertEqual(list.count, 12)
         XCTAssertEqual(list[0]["href"] as? String, "tmdb:tv:7:1:13")
@@ -63,9 +63,9 @@ final class NuvioRuntimeTests: XCTestCase {
 
     func testSearchTabListsEverySeason() throws {
         let c = ctx(routes: [
-            "\(tmdb)/tv/7?api_key=TMDBKEY&include_adult=false": ["seasons": [["season_number": 0], ["season_number": 1], ["season_number": 2]]],
-            "\(tmdb)/tv/7/season/1?api_key=TMDBKEY&include_adult=false": ["episodes": [["episode_number": 1], ["episode_number": 2]]],
-            "\(tmdb)/tv/7/season/2?api_key=TMDBKEY&include_adult=false": ["episodes": [["episode_number": 1]]]])
+            "\(tmdb)/tv/7?api_key=TMDBKEY&include_adult=true": ["seasons": [["season_number": 0], ["season_number": 1], ["season_number": 2]]],
+            "\(tmdb)/tv/7/season/1?api_key=TMDBKEY&include_adult=true": ["episodes": [["episode_number": 1], ["episode_number": 2]]],
+            "\(tmdb)/tv/7/season/2?api_key=TMDBKEY&include_adult=true": ["episodes": [["episode_number": 1]]]])
         let list = ExtensionJSHarness.json(try ExtensionJSHarness.call(c, "extractEpisodes", ["tmdb:tv:7"]).get()) as! [[String: Any]]
         XCTAssertEqual(list.map { $0["href"] as? String }, ["tmdb:tv:7:1:1", "tmdb:tv:7:1:2", "tmdb:tv:7:2:1"])
         XCTAssertEqual(list.map { $0["number"] as? Int }, [1, 2, 3])
@@ -74,7 +74,7 @@ final class NuvioRuntimeTests: XCTestCase {
     func testNuvioSecondCourStopsAtTheNextCour() throws {
         let eps: [[String: Any]] = (1...36).map { ["episode_number": $0] }
         let c = ctx(media: ["anilistId": 1, "title": "X", "tmdbId": 7, "tmdbType": "tv", "season": 1, "episodeOffset": 12, "episodeEnd": 24],
-                    routes: ["\(tmdb)/tv/7/season/1?api_key=TMDBKEY&include_adult=false": ["episodes": eps]])
+                    routes: ["\(tmdb)/tv/7/season/1?api_key=TMDBKEY&include_adult=true": ["episodes": eps]])
         let list = ExtensionJSHarness.json(try ExtensionJSHarness.call(c, "extractEpisodes", ["tmdb:tv:7"]).get()) as! [[String: Any]]
         XCTAssertEqual(list.count, 12)
         XCTAssertEqual(list.last?["href"] as? String, "tmdb:tv:7:1:24")
@@ -83,17 +83,17 @@ final class NuvioRuntimeTests: XCTestCase {
     func testMissingTMDBSeasonFallsBackToEverySeason() throws {
         let c = ctx(media: ["anilistId": 1, "title": "X", "tmdbId": 7, "tmdbType": "tv", "season": 3, "episodeOffset": 0],
                     routes: [
-                        "\(tmdb)/tv/7/season/3?api_key=TMDBKEY&include_adult=false": [404, "{}"],
-                        "\(tmdb)/tv/7?api_key=TMDBKEY&include_adult=false": ["seasons": [["season_number": 1]]],
-                        "\(tmdb)/tv/7/season/1?api_key=TMDBKEY&include_adult=false": ["episodes": [["episode_number": 1], ["episode_number": 2]]]])
+                        "\(tmdb)/tv/7/season/3?api_key=TMDBKEY&include_adult=true": [404, "{}"],
+                        "\(tmdb)/tv/7?api_key=TMDBKEY&include_adult=true": ["seasons": [["season_number": 1]]],
+                        "\(tmdb)/tv/7/season/1?api_key=TMDBKEY&include_adult=true": ["episodes": [["episode_number": 1], ["episode_number": 2]]]])
         let list = ExtensionJSHarness.json(try ExtensionJSHarness.call(c, "extractEpisodes", ["tmdb:tv:7"]).get()) as! [[String: Any]]
         XCTAssertEqual(list.map { $0["href"] as? String }, ["tmdb:tv:7:1:1", "tmdb:tv:7:1:2"])
     }
 
     func testMappedShowFirstThenTheSearch() throws {
         let c = ctx(media: ["anilistId": 1, "title": "One", "tmdbId": 7, "tmdbType": "tv"],
-                    routes: ["\(tmdb)/tv/7?api_key=TMDBKEY&include_adult=false": ["id": 7, "name": "Mapped"],
-                             "\(tmdb)/search/multi?api_key=TMDBKEY&include_adult=false&query=one": ["results": [
+                    routes: ["\(tmdb)/tv/7?api_key=TMDBKEY&include_adult=true": ["id": 7, "name": "Mapped"],
+                             "\(tmdb)/search/multi?api_key=TMDBKEY&include_adult=true&query=one": ["results": [
                                 ["id": 7, "media_type": "tv", "name": "Mapped"], ["id": 8, "media_type": "tv", "name": "Other"]]]])
         let items = ExtensionJSHarness.json(try ExtensionJSHarness.call(c, "searchResults", ["one"]).get()) as! [[String: Any]]
         XCTAssertEqual(items.map { $0["href"] as? String }, ["tmdb:tv:7", "tmdb:tv:8"])

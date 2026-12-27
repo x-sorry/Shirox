@@ -59,7 +59,7 @@ final class MALMangaLibraryService {
         c.queryItems = [
             URLQueryItem(name: "fields", value: "list_status{status,score,num_chapters_read,num_times_reread,updated_at},num_chapters,status,mean,genres,synopsis,media_type,main_picture"),
             URLQueryItem(name: "limit", value: "500"),
-            URLQueryItem(name: "nsfw", value: "false")
+            URLQueryItem(name: "nsfw", value: "true")
         ]
         guard let url = c.url else { throw URLError(.badURL) }
         return url

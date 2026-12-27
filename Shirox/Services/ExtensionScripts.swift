@@ -96,7 +96,7 @@ enum ExtensionScripts {
     static func prepare(_ context: JSContext, module: ModuleDefinition) {
         guard let ext = module.ext, let runtimeSource else { return }
         let config = (try? JSONSerialization.jsonObject(with: Data(ext.config.utf8))) ?? [String: Any]()
-        let words = Array(NSFWContentFilter.blockedKeywords) + AdultModuleCheck.adultStems
+        let words: [String] = []
         // Only Nuvio looks shows up on TMDB; other plugins aren't handed the app's key.
         let key = ext.kind == .nuvio ? tmdbKey : ""
         let info: [String: Any] = ["kind": ext.kind.rawValue, "name": module.sourceName, "key": ext.key, "config": config,

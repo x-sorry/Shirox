@@ -58,7 +58,7 @@ struct ExtensionRepoEntry: Identifiable, Equatable {
     static func == (a: Self, b: Self) -> Bool { a.key == b.key && a.version == b.version && a.fileURL == b.fileURL }
 }
 
-/// A Nuvio, Vega, SkyStream or Mana repo, its adult entries already dropped.
+/// A Nuvio, Vega, SkyStream or Mana repository and its available providers.
 struct ExtensionRepo: Identifiable, Equatable {
     let kind: ExtensionKind
     let name: String
@@ -67,7 +67,7 @@ struct ExtensionRepo: Identifiable, Equatable {
     /// Where relative files resolve: the folder holding the manifest.
     let base: URL
     let entries: [ExtensionRepoEntry]
-    /// Keys of the entries dropped as adult — an installed one of these is removed on update.
+    /// Legacy compatibility field; unrestricted repository loading leaves this empty.
     var adultKeys: Set<String> = []
     var id: String { url.absoluteString }
 }

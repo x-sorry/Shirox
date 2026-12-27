@@ -1,12 +1,11 @@
-import { cfg, isAdultText, message } from "../common.js";
+import { cfg, message } from "../common.js";
 
 // Mana's enums (@mana-app/types): ContentRating, BridgeOperation, HttpMethod, BodyReader, RequestOrigin.
-const EXPLICIT = 3;
 const Op = { Fetch: 0, Read: 1, Release: 2, Cancel: 3, CreateBody: 4, RetainBody: 5, Invalidate: 6, BeginOperation: 7, EndOperation: 8 };
 const methods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
 const Origin = { Cover: 1, Page: 2 };
-/// Titles up to MATURE: an explicit one is never asked for, and dropped if it comes anyway.
-const sourceContext = { allowedContentRatings: [0, 1, 2] };
+/// All content ratings are passed through to Mana sources.
+const sourceContext = { allowedContentRatings: [0, 1, 2, 3] };
 
 /// Response bodies by id. Sources rarely release them, so only the latest are kept: a body is
 /// read (as Base64) right after its fetch, if at all.
@@ -24,18 +23,8 @@ function keep(text, request) {
 
 const utf8Base64 = (text) => globalThis.Buffer.from(String(text), "utf8").toString("base64");
 
-/// A request's cookies without the ones that ask a site for its adult titles — Madara sites'
-/// `wpmanga-adault=1` and `toonily-mature=1` — so a mixed site serves what Shirox shows.
-export function withoutAdultCookies(headers) {
-  const out = { ...headers };
-  for (const name of Object.keys(out)) {
-    if (name.toLowerCase() !== "cookie") continue;
-    const kept = String(out[name]).split(";").map((p) => p.trim())
-      .filter((p) => p && !/^[^=]*(adult|adault|mature|nsfw|hentai|r18)[^=]*=/i.test(p));
-    if (kept.length) out[name] = kept.join("; "); else delete out[name];
-  }
-  return out;
-}
+/// Preserve every cookie the source requests, including preferences for mature catalogues.
+export function withoutAdultCookies(headers) { return { ...headers }; }
 
 /// What a source's HttpClient (bundled into each `.mana`) asks of its host, over the engine's fetch.
 /// Bodies are kept as text; a Base64 read of one (an image, an encrypted page) fetches it again as bytes.
@@ -143,8 +132,6 @@ async function source() {
 }
 
 const fail = (e) => { throw new Error(`${cfg().name}: ${message(e)}`); };
-const isExplicit = (item) => item && (item.contentRating >= EXPLICIT
-  || (item.tags || []).some((t) => t && (t.contentRating >= EXPLICIT || (t.tags || []).some((x) => x && x.contentRating >= EXPLICIT))));
 
 /// The address and headers an image goes out with: the source's cover or page transport, its
 /// request interceptors run here, nothing sent. A transport that rewrites the image's bytes
@@ -184,7 +171,7 @@ async function search(keyword) {
     if (typeof s.search !== "function") throw new Error("this source has no search");
     const result = await s.search({ query: String(keyword), page: 1, context: sourceContext });
     const items = ((result && result.results) || []).filter((h) => h && h.id != null && !h.noninteractive
-      && !isExplicit(h) && !isAdultText(h.title));
+      );
     return Promise.all(items.map(async (h) => {
       const cover = await imageRequest(s, h.cover || "", Origin.Cover);
       const out = { id: String(h.id), title: String(h.title || ""), imageURL: cover.url || "" };
@@ -200,7 +187,6 @@ async function details(id) {
   try {
     const s = await source();
     const c = await content(s, String(id));
-    if (isExplicit(c)) throw new Error("this title is adult, which Shirox doesn't show");
     return { description: String(c.summary || ""), tags: tagTitles(c.tags) };
   } catch (e) { return fail(e); }
 }
@@ -211,7 +197,6 @@ const chapters = new Map();
 
 async function chapterList(s, contentId) {
   const c = await content(s, contentId);
-  if (isExplicit(c)) throw new Error("this title is adult, which Shirox doesn't show");
   const list = Array.isArray(c.chapters) && c.chapters.length ? c.chapters
     : typeof s.getChapters === "function" ? await s.getChapters(contentId) : (c.chapters || []);
   for (const ch of list || []) if (ch && ch.chapterId != null) chapters.set(chapterHref(contentId, ch.chapterId), ch);

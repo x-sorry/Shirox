@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// A Nuvio, Vega, SkyStream or Mana repo's providers, to install one by one or all at once. Adult ones
-/// were dropped when the repo was read, so they never show here.
+/// A Nuvio, Vega, SkyStream or Mana repo's providers, including entries of every content rating.
 struct ExtensionRepoSheet: View {
     let repo: ExtensionRepo
     @EnvironmentObject private var moduleManager: ModuleManager
@@ -31,7 +30,7 @@ struct ExtensionRepoSheet: View {
                 } header: {
                     Text(Self.header(kind: repo.kind, count: repo.entries.count))
                 } footer: {
-                    Text("modules.adult_providers_and_torrent_links")
+                    Text("Some providers may expose torrent links, which the built-in player cannot play.")
                 }
             }
             .navigationTitle(repo.name)

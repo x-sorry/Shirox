@@ -6,7 +6,7 @@ import WebKit
 /// Mana's `WebViewPage`: a web view a source opens for one call — to let a Cloudflare check
 /// clear, or to read a page that only renders in a browser — then closes. It sends the app's
 /// User-Agent, and its cookies are handed to URLSession, so the source's own requests that
-/// follow go through on the clearance the page earned. Pages on adult sites aren't opened.
+/// follow go through on the clearance the page earned. Destinations are not category-blocked.
 @MainActor
 final class ManaWebPages: NSObject {
     private var pages: [Int: Page] = [:]

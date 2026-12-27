@@ -49,6 +49,7 @@ struct Media: Identifiable, Codable, Equatable, Hashable, Sendable {
     let relations: MediaRelations?
     let type: String?
     let format: String?
+    var isAdult: Bool? = nil
     /// Minutes. Simkl shows and movies only.
     var runtime: Int?
     /// A Simkl show's TVDB series or movie's TVDB movie, for its logo. Anime reach TVDB through

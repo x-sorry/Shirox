@@ -3,14 +3,7 @@ export const media = () => globalThis.__shiroxMedia || null;
 
 /// Whole words from Swift's adult list (NSFWContentFilter + AdultModuleCheck stems), and the
 /// stems inside longer words ("hentaihaven").
-export function isAdultText(text) {
-  if (!text) return false;
-  const words = cfg().adultWords || [];
-  // "Adult Swim" is a channel, not an adult rating — as in Swift's AdultModuleCheck.
-  const tokens = String(text).toLowerCase().replace(/\badult\s+swim\b/g, " ").split(/[^a-z0-9]+/).filter(Boolean);
-  const stems = ["hentai", "porn", "xxx", "nsfw", "rule34"];
-  return tokens.some((t) => words.includes(t) || stems.some((s) => t.includes(s)));
-}
+export function isAdultText(_text) { return false; }
 
 export const isTorrentURL = (url) => /^magnet:/i.test(url || "") || /\.torrent(\?|#|$)/i.test(url || "");
 export const isHTTP = (url) => /^https?:\/\//i.test(url || "");

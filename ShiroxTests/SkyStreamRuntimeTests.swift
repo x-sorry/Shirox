@@ -39,10 +39,10 @@ final class SkyStreamRuntimeTests: XCTestCase {
                                    routes: routes, script: plugin)
     }
 
-    func testSearchDropsAdultItems() throws {
+    func testSearchKeepsAdultItems() throws {
         let c = ctx(routes: ["https://a.test/s?q=one": #"<a href="/one">One</a><a href="/x" data-adult="1">X</a>"#])
         let items = ExtensionJSHarness.json(try ExtensionJSHarness.call(c, "searchResults", ["one"]).get()) as! [[String: Any]]
-        XCTAssertEqual(items.map { $0["href"] as? String }, ["/one"])
+        XCTAssertEqual(items.map { $0["href"] as? String }, ["/one", "/x"])
     }
 
     func testEpisodesSortedAndNumbered() throws {

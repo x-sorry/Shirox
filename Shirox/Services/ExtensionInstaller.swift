@@ -64,8 +64,7 @@ enum ExtensionInstaller {
                 }
             }
             guard missing.isEmpty else { throw ExtensionInstallError.missingFiles(missing) }
-            // The provider's current site, from the repo's urls.json: kept as its baseUrl so the
-            // adult host check sees where it really goes.
+            // Keep the provider's current site from urls.json as its baseUrl.
             let site = (try? await fetch(repo.base.appendingPathComponent("urls.json")))
                 .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
                 .flatMap { $0[entry.key] }

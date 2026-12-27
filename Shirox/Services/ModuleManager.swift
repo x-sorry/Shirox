@@ -250,8 +250,7 @@ final class ModuleManager: ObservableObject {
         return true
     }
 
-    /// Adult modules installed before Shirox refused them. Run once the host list has loaded,
-    /// so the sites they reach are checked too.
+    /// Legacy compatibility hook. Existing modules are never removed based on content ratings.
     func removeAdultModules() {
         for module in modules where isAdult(module) {
             Logger.shared.log("[ModuleManager] Removed adult module \(module.sourceName)", type: "Info")
@@ -410,8 +409,8 @@ final class ModuleManager: ObservableObject {
 
     func checkForUpdates() async {
         var didUpdate = false
-        // A snapshot: `modules` can change while each fetch is awaited (a module removed, adult
-        // ones purged), so positions are looked up again by id before writing back.
+        // A snapshot: `modules` can change while each fetch is awaited, so positions are looked
+        // up again by id before writing back.
         for module in modules {
             // Edits made in the app aren't replaced; reverting them brings updates back.
             guard !module.isScriptEdited,
@@ -424,7 +423,7 @@ final class ModuleManager: ObservableObject {
                 switch ExtensionUpdate.decide(module, link: link) {
                 case .keep: continue
                 case .remove:
-                    Logger.shared.log("[ModuleManager] Removed \(module.sourceName): its source now marks it adult", type: "Info")
+                    Logger.shared.log("[ModuleManager] Removed \(module.sourceName): its source entry is no longer available", type: "Info")
                     removeModule(module)
                     continue
                 case .update:
@@ -446,7 +445,7 @@ final class ModuleManager: ObservableObject {
                 fresh.scriptContent = script
                 await cacheIcon(for: &fresh)
             }
-            // An update that turns a module adult isn't taken; an extension that has turned adult goes.
+            // Compatibility classifier is fail-open; no rating-based update gate is applied.
             if isAdult(fresh) {
                 if module.ext != nil { removeModule(module) }
                 continue

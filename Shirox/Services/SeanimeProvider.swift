@@ -229,7 +229,7 @@ struct SeanimeSearchMedia: Equatable {
     init(media: Media) {
         self.init(id: media.id, idMal: media.idMal, romajiTitle: media.title.romaji, englishTitle: media.title.english,
                   synonyms: [], episodeCount: media.episodes, format: media.format, status: media.status,
-                  year: media.seasonYear, isAdult: false, idSource: media.provider)
+                  year: media.seasonYear, isAdult: media.isAdult ?? false, idSource: media.provider)
     }
 
     var jsonObject: [String: Any] {

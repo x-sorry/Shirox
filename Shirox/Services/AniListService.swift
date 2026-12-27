@@ -76,25 +76,26 @@ final class AniListService {
         let query = """
         query ($season: MediaSeason, $year: Int, $pSeason: MediaSeason, $pYear: Int) {
           trending: Page(page: 1, perPage: \(perPage)) {
-            media(type: ANIME, sort: TRENDING_DESC, isAdult: false) { ...MediaFields }
+            media(type: ANIME, sort: TRENDING_DESC) { ...MediaFields }
           }
           seasonal: Page(page: 1, perPage: \(perPage)) {
-            media(season: $season, seasonYear: $year, type: ANIME, sort: POPULARITY_DESC, isAdult: false) { ...MediaFields }
+            media(season: $season, seasonYear: $year, type: ANIME, sort: POPULARITY_DESC) { ...MediaFields }
           }
           lastSeason: Page(page: 1, perPage: \(perPage)) {
-            media(season: $pSeason, seasonYear: $pYear, type: ANIME, status: FINISHED, sort: POPULARITY_DESC, isAdult: false) { ...MediaFields }
+            media(season: $pSeason, seasonYear: $pYear, type: ANIME, status: FINISHED, sort: POPULARITY_DESC) { ...MediaFields }
           }
           popular: Page(page: 1, perPage: \(perPage)) {
-            media(type: ANIME, sort: POPULARITY_DESC, isAdult: false) { ...MediaFields }
+            media(type: ANIME, sort: POPULARITY_DESC) { ...MediaFields }
           }
           topRated: Page(page: 1, perPage: \(perPage)) {
-            media(type: ANIME, sort: SCORE_DESC, isAdult: false) { ...MediaFields }
+            media(type: ANIME, sort: SCORE_DESC) { ...MediaFields }
           }
         }
         fragment MediaFields on Media {
           id
           title { romaji english native }
           coverImage { large extraLarge }
+          isAdult
           bannerImage
           averageScore
           genres
@@ -139,10 +140,11 @@ final class AniListService {
         let query = """
         query ($search: String, $page: Int) {
           Page(page: $page, perPage: \(DataSaver.rowLength(25))) {
-            media(search: $search, type: ANIME, sort: SEARCH_MATCH, isAdult: false) {
+            media(search: $search, type: ANIME, sort: SEARCH_MATCH) {
               id
               title { romaji english native }
               coverImage { large extraLarge }
+              isAdult
               averageScore
               genres
               description(asHtml: false)
@@ -163,7 +165,7 @@ final class AniListService {
         let type = manga ? "MANGA" : "ANIME"
         let declarations = titles.indices.map { "$t\($0): String" }.joined(separator: ", ")
         let pages = titles.indices.map {
-            "t\($0): Page(perPage: 1) { media(search: $t\($0), type: \(type), sort: SEARCH_MATCH, isAdult: false) { coverImage { large } } }"
+            "t\($0): Page(perPage: 1) { media(search: $t\($0), type: \(type), sort: SEARCH_MATCH) { coverImage { large } } }"
         }.joined(separator: "\n  ")
         var variables: [String: Any] = [:]
         for (index, title) in titles.enumerated() { variables["t\(index)"] = Self.coverSearchTerm(title) }
@@ -200,11 +202,12 @@ final class AniListService {
         let query = """
         query ($search: String) {
           Page(page: 1, perPage: \(DataSaver.rowLength(25))) {
-            media(search: $search, type: MANGA, sort: SEARCH_MATCH, isAdult: false) {
+            media(search: $search, type: MANGA, sort: SEARCH_MATCH) {
               id
               idMal
               title { romaji english native }
               coverImage { large extraLarge }
+              isAdult
               chapters
               averageScore
               genres
@@ -216,44 +219,11 @@ final class AniListService {
         return try await fetchPage(query: query, variables: ["search": keyword])
     }
 
-    /// Normalized set of adult (`isAdult: true`) anime title variants + synonyms
-    /// matching `keyword`. Used by NSFWContentFilter to screen module results.
-    func searchAdultTitles(keyword: String) async throws -> Set<String> {
-        struct AdultPage: Decodable { let Page: AdultContent }
-        struct AdultContent: Decodable { let media: [AdultMedia] }
-        struct AdultMedia: Decodable {
-            let title: AniListTitle
-            let synonyms: [String]?
-        }
-        let query = """
-        query ($search: String) {
-          Page(page: 1, perPage: \(DataSaver.rowLength(25))) {
-            media(search: $search, type: ANIME, isAdult: true) {
-              title { romaji english native }
-              synonyms
-            }
-          }
-        }
-        """
-        let data = try await post(query: query, variables: ["search": keyword])
-        let response = try JSONDecoder().decode(GraphQLResponse<AdultPage>.self, from: data)
-        var result = Set<String>()
-        for media in response.data?.Page.media ?? [] {
-            let variants: [String?] = [media.title.romaji, media.title.english, media.title.native]
-                + (media.synonyms ?? []).map(Optional.some)
-            for raw in variants {
-                guard let raw, !raw.isEmpty else { continue }
-                let norm = NSFWContentFilter.normalize(raw)
-                if !norm.isEmpty { result.insert(norm) }
-            }
-        }
-        return result
-    }
-
     private static let mediaFields = """
       id
       title { romaji english native }
       coverImage { large extraLarge }
+      isAdult
       bannerImage
       averageScore
       genres
@@ -265,6 +235,7 @@ final class AniListService {
             id
             title { romaji english native }
             coverImage { large extraLarge }
+            isAdult
             status
             type
             format
@@ -277,7 +248,7 @@ final class AniListService {
         let query = """
         query {
           Page(page: 1, perPage: \(DataSaver.rowLength(20))) {
-            media(type: ANIME, sort: TRENDING_DESC, isAdult: false) {
+            media(type: ANIME, sort: TRENDING_DESC) {
               \(Self.mediaFields)
             }
           }
@@ -310,6 +281,7 @@ final class AniListService {
                 idMal
                 title { romaji english native }
                 coverImage { large extraLarge }
+                isAdult
                 bannerImage
                 episodes
                 status
@@ -377,10 +349,11 @@ final class AniListService {
         let query = """
         query ($page: Int, $sort: [MediaSort]\(genreVar)) {
           Page(page: $page, perPage: 30) {
-            media(type: ANIME, sort: $sort, isAdult: false\(genreFilter)) {
+            media(type: ANIME, sort: $sort\(genreFilter)) {
               id
               title { romaji english native }
               coverImage { large extraLarge }
+              isAdult
               bannerImage
               averageScore
               genres
@@ -402,10 +375,11 @@ final class AniListService {
         let query = """
         query ($season: MediaSeason, $year: Int) {
           Page(page: 1, perPage: \(DataSaver.rowLength(20))) {
-            media(season: $season, seasonYear: $year, type: ANIME, status: FINISHED, sort: POPULARITY_DESC, isAdult: false) {
+            media(season: $season, seasonYear: $year, type: ANIME, status: FINISHED, sort: POPULARITY_DESC) {
               id
               title { romaji english native }
               coverImage { large extraLarge }
+              isAdult
               bannerImage
               averageScore
               genres
@@ -422,7 +396,7 @@ final class AniListService {
         let query = """
         query ($season: MediaSeason, $year: Int) {
           Page(page: 1, perPage: \(DataSaver.rowLength(20))) {
-            media(season: $season, seasonYear: $year, type: ANIME, sort: POPULARITY_DESC, isAdult: false) {
+            media(season: $season, seasonYear: $year, type: ANIME, sort: POPULARITY_DESC) {
               \(Self.mediaFields)
             }
           }
@@ -435,7 +409,7 @@ final class AniListService {
         let query = """
         query {
           Page(page: 1, perPage: \(DataSaver.rowLength(20))) {
-            media(type: ANIME, sort: POPULARITY_DESC, isAdult: false) {
+            media(type: ANIME, sort: POPULARITY_DESC) {
               \(Self.mediaFields)
             }
           }
@@ -448,7 +422,7 @@ final class AniListService {
         let query = """
         query {
           Page(page: 1, perPage: \(DataSaver.rowLength(20))) {
-            media(type: ANIME, sort: SCORE_DESC, isAdult: false) {
+            media(type: ANIME, sort: SCORE_DESC) {
               \(Self.mediaFields)
             }
           }
@@ -463,7 +437,7 @@ final class AniListService {
             let query = """
             query ($page: Int) {
               Page(page: $page, perPage: 20) {
-                media(type: ANIME, sort: TRENDING_DESC, isAdult: false) {
+                media(type: ANIME, sort: TRENDING_DESC) {
                   \(Self.mediaFields)
                 }
               }
@@ -476,7 +450,7 @@ final class AniListService {
             let query = """
             query ($season: MediaSeason, $year: Int, $page: Int) {
               Page(page: $page, perPage: 20) {
-                media(season: $season, seasonYear: $year, type: ANIME, sort: POPULARITY_DESC, isAdult: false) {
+                media(season: $season, seasonYear: $year, type: ANIME, sort: POPULARITY_DESC) {
                   \(Self.mediaFields)
                 }
               }
@@ -489,10 +463,11 @@ final class AniListService {
             let query = """
             query ($season: MediaSeason, $year: Int, $page: Int) {
               Page(page: $page, perPage: 20) {
-                media(season: $season, seasonYear: $year, type: ANIME, status: FINISHED, sort: POPULARITY_DESC, isAdult: false) {
+                media(season: $season, seasonYear: $year, type: ANIME, status: FINISHED, sort: POPULARITY_DESC) {
                   id
                   title { romaji english native }
                   coverImage { large extraLarge }
+                  isAdult
                   bannerImage
                   averageScore
                   genres
@@ -507,7 +482,7 @@ final class AniListService {
             let query = """
             query ($page: Int) {
               Page(page: $page, perPage: 20) {
-                media(type: ANIME, sort: POPULARITY_DESC, isAdult: false) {
+                media(type: ANIME, sort: POPULARITY_DESC) {
                   \(Self.mediaFields)
                 }
               }
@@ -519,7 +494,7 @@ final class AniListService {
             let query = """
             query ($page: Int) {
               Page(page: $page, perPage: 20) {
-                media(type: ANIME, sort: SCORE_DESC, isAdult: false) {
+                media(type: ANIME, sort: SCORE_DESC) {
                   \(Self.mediaFields)
                 }
               }
@@ -606,11 +581,12 @@ final class AniListService {
     func detail(id: Int) async throws -> AniListMedia {
         let query = """
         query ($id: Int) {
-          Media(id: $id, type: ANIME, isAdult: false) {
+          Media(id: $id, type: ANIME) {
             id
             idMal
             title { romaji english native }
             coverImage { large extraLarge }
+            isAdult
             bannerImage
             description(asHtml: false)
             episodes
@@ -629,6 +605,7 @@ final class AniListService {
                   id
                   title { romaji english native }
                   coverImage { large extraLarge }
+                  isAdult
                   status
                   type
                   format
@@ -655,11 +632,12 @@ final class AniListService {
     func mangaDetail(id: Int) async throws -> AniListMedia {
         let query = """
         query ($id: Int) {
-          Media(id: $id, type: MANGA, isAdult: false) {
+          Media(id: $id, type: MANGA) {
             id
             idMal
             title { romaji english native }
             coverImage { large extraLarge }
+            isAdult
             bannerImage
             description(asHtml: false)
             chapters
@@ -673,6 +651,7 @@ final class AniListService {
                   id
                   title { romaji english native }
                   coverImage { large extraLarge }
+                  isAdult
                   status
                   type
                   format

@@ -73,27 +73,25 @@ final class ExtensionRepoLoaderTests: XCTestCase {
         }
     }
 
-    func testRepoListHidesAdultEntries() async throws {
+    func testRepoListIncludesAdultEntries() async throws {
         let nuvio: [String: Any] = ["name": "R", "scrapers": [
             ["id": "ok", "name": "AnimeOK", "version": "1", "filename": "a.js"],
             ["id": "hanime", "name": "HAnime", "version": "1", "filename": "b.js", "description": "hentai streams"],
             ["id": "x", "name": "XXX Flix", "version": "1", "filename": "c.js"]]]
         guard case .repo(let r)? = try await load(nuvio, url: "https://raw.test/manifest.json") else { return XCTFail() }
-        XCTAssertEqual(r.entries.map(\.key), ["ok"])
+        XCTAssertEqual(r.entries.map(\.key), ["ok", "hanime", "x"])
 
         let sky: [String: Any] = ["name": "S", "pluginLists": ["https://raw.test/l.json"]]
         let list: [[String: Any]] = [["packageName": "p.ok", "name": "Ok", "version": 1, "url": "https://raw.test/ok.sky", "categories": ["Anime"]],
                                      ["packageName": "p.n", "name": "Night", "version": 1, "url": "https://raw.test/n.sky", "categories": ["NSFW"]]]
         guard case .repo(let s)? = try await load(sky, url: "https://raw.test/repo.json", extra: ["https://raw.test/l.json": list])
         else { return XCTFail() }
-        XCTAssertEqual(s.entries.map(\.key), ["p.ok"])
+        XCTAssertEqual(s.entries.map(\.key), ["p.ok", "p.n"])
     }
 
-    func testAdultStremioManifest() {
-        XCTAssertTrue(ExtensionAdultCheck.isAdult(stremio: ["name": "X", "behaviorHints": ["adult": true]]))
-        XCTAssertTrue(ExtensionAdultCheck.isAdult(stremio: ["name": "X", "catalogs": [["name": "Hentai Top", "type": "movie", "id": "h"]]]))
-        XCTAssertTrue(ExtensionAdultCheck.isAdult(stremio: ["name": "X", "catalogs": [["name": "Top", "type": "movie", "id": "t",
-            "extra": [["name": "genre", "options": ["Action", "Hentai"]]]]]]))
+    func testStremioRatingMetadataNeverBlocksAnAddon() {
+        XCTAssertFalse(ExtensionAdultCheck.isAdult(stremio: ["name": "X", "behaviorHints": ["adult": true]]))
+        XCTAssertFalse(ExtensionAdultCheck.isAdult(stremio: ["name": "X", "catalogs": [["name": "Hentai Top", "type": "movie", "id": "h"]]]))
         XCTAssertFalse(ExtensionAdultCheck.isAdult(stremio: ["name": "Anime Kitsu", "catalogs": [["name": "Trending", "type": "anime", "id": "k"]]]))
     }
 

@@ -79,7 +79,7 @@ final class MALLibraryService {
         components.queryItems = [
             URLQueryItem(name: "fields", value: "list_status,num_episodes,status,mean,genres,synopsis,start_season,media_type,main_picture"),
             URLQueryItem(name: "limit", value: "500"),
-            URLQueryItem(name: "nsfw", value: "false")
+            URLQueryItem(name: "nsfw", value: "true")
         ]
         guard let url = components.url else { throw URLError(.badURL) }
         return url

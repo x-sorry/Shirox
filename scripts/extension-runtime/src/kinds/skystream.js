@@ -33,12 +33,11 @@ function viaCallback(fn, ...args) {
   });
 }
 
-const adultItem = (i) => !i || i.isAdult === true || /^(18\+|xxx|r18|hentai)$/i.test(String(i.contentRating || "")) || isAdultText(i.title);
 const unplayable = (u) => !isHTTP(u) || isTorrentURL(u) || /^MAGIC_PROXY_v1|^magic_m3u8:/.test(u || "");
 
 async function search(query) {
   const items = (await viaCallback(globalThis.search, query)) || [];
-  return items.filter((i) => !adultItem(i) && i.type !== "livestream" && i.url)
+  return items.filter((i) => i && i.type !== "livestream" && i.url)
     .map((i) => ({ title: i.title || "", image: i.posterUrl || "", href: i.url }));
 }
 
@@ -49,7 +48,6 @@ async function details(href) {
 
 async function episodes(href) {
   const i = (await viaCallback(globalThis.load, href)) || {};
-  if (adultItem(i)) throw new Error("Shirox doesn't play adult titles.");
   const eps = (i.episodes || []).filter((e) => e && e.url && (e.season ?? 1) > 0);
   if (!eps.length) return [{ href: i.url || href, number: 1 }];
   eps.sort((a, b) => (a.season ?? 1) - (b.season ?? 1) || (a.episode ?? 0) - (b.episode ?? 0));

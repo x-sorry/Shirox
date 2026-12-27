@@ -57,7 +57,7 @@ function getMeta(link) {
 
 async function search(query) {
   const posts = await call("posts", "getSearchPosts", { searchQuery: query, page: 1, providerValue: cfg().key });
-  return (posts || []).filter((p) => p && p.link && !isAdultText(p.title))
+  return (posts || []).filter((p) => p && p.link)
     .map((p) => ({ title: p.title || "", image: p.image || "", href: p.link }));
 }
 

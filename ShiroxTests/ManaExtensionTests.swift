@@ -36,7 +36,8 @@ final class ManaExtensionTests: XCTestCase {
         let r = try await repo()
         XCTAssertEqual(r.kind, .mana)
         XCTAssertEqual(r.name, "Mana Repo")
-        XCTAssertEqual(r.entries.map(\.key), ["safe", "mixed"])
+        XCTAssertEqual(r.entries.map(\.key), ["safe", "mixed", "explicit", "Hentai20"])
+        XCTAssertTrue(r.adultKeys.isEmpty)
         let safe = r.entries[0]
         XCTAssertEqual(safe.fileURL.absoluteString, "https://o.github.io/repo/main/sources/Safe.mana")
         XCTAssertEqual(safe.iconUrl, "https://o.github.io/repo/main/assets/Safe.png")
@@ -46,10 +47,11 @@ final class ManaExtensionTests: XCTestCase {
         XCTAssertEqual(r.entries[1].iconUrl, "https://cdn.test/m.png")
     }
 
-    func testExplicitSourcesAreHiddenAndRemembered() async throws {
-        // Explicit by rating, or by an adult name though the repo rates it mixed. Trackers aren't adult, just not sources.
-        let adult = try await repo().adultKeys
-        XCTAssertEqual(adult, ["explicit", "Hentai20"])
+    func testExplicitSourcesAreIncludedAndNotRememberedAsBlocked() async throws {
+        let r = try await repo()
+        XCTAssertTrue(r.entries.contains(where: { $0.key == "explicit" }))
+        XCTAssertTrue(r.entries.contains(where: { $0.key == "Hentai20" }))
+        XCTAssertTrue(r.adultKeys.isEmpty)
     }
 
     func testManaAddRepoLinkBecomesTheRepo() {
@@ -97,14 +99,11 @@ final class ManaExtensionTests: XCTestCase {
         XCTAssertEqual(ExtensionKind.mana.badge, "Mana")
     }
 
-    func testInstallRefusesASourceThatRatesItselfExplicit() async {
-        // The repo lists it as safe; the bundle says otherwise.
-        do { _ = try await install(bundle(rating: 2)); XCTFail("installed") } catch {
-            XCTAssertEqual(error as? ExtensionInstallError, .adult)
-        }
-        do { _ = try await install(bundle(rating: 0, name: "HentaiHaven")); XCTFail("installed") } catch {
-            XCTAssertEqual(error as? ExtensionInstallError, .adult)
-        }
+    func testInstallAcceptsASourceThatRatesItselfExplicit() async throws {
+        let rated = try await install(bundle(rating: 2))
+        XCTAssertEqual(rated.ext?.key, "safe")
+        let named = try await install(bundle(rating: 0, name: "HentaiHaven"))
+        XCTAssertEqual(named.ext?.key, "safe")
     }
 
     func testInstallRefusesABundleWithNoSource() async {
@@ -113,7 +112,7 @@ final class ManaExtensionTests: XCTestCase {
         }
     }
 
-    func testUpdateRemovesASourceThatTurnedExplicit() async throws {
+    func testUpdateKeepsASourceThatTurnedExplicit() async throws {
         let m = try await install(bundle(rating: 0))
         var changed = index
         var sources = changed["sources"] as! [[String: Any]]
@@ -122,7 +121,7 @@ final class ManaExtensionTests: XCTestCase {
         let data = try JSONSerialization.data(withJSONObject: changed)
         guard let link = try await ExtensionRepoLoader.detect(data, url: URL(string: "https://o.github.io/repo/main/sources.json")!,
                                                               fetch: { _ in Data() }) else { return XCTFail() }
-        XCTAssertEqual(ExtensionUpdate.decide(m, link: link), .remove)
+        XCTAssertEqual(ExtensionUpdate.decide(m, link: link), .keep)
     }
 
     func testABodyWithABadByteIsStillText() {
@@ -211,10 +210,8 @@ final class ManaExtensionTests: XCTestCase {
         ExtensionJSHarness.context(kind: "mana", routes: routes, script: source)
     }
 
-    func testSearchDropsExplicitTitles() {
-        // Asked for titles up to mature only.
-        // An array route is [status, body] to the harness.
-        let c = context(["https://t.test/search?q=x&r=0,1,2": [200, [
+    func testSearchIncludesExplicitTitlesButStillSkipsNoninteractiveItems() {
+        let c = context(["https://t.test/search?q=x&r=0,1,2,3": [200, [
             ["id": "a", "title": "Alpha", "cover": "https://img.test/a.jpg", "contentRating": 0],
             ["id": "b", "title": "Beta", "cover": "", "contentRating": 3],
             ["id": "c", "title": "Hentai Club", "cover": ""],
@@ -222,15 +219,16 @@ final class ManaExtensionTests: XCTestCase {
         ]]])
         let r = ExtensionJSHarness.call(c, "searchResults", ["x"])
         guard case .success(let json) = r, let items = ExtensionJSHarness.json(json) as? [[String: Any]] else { return XCTFail("\(r)") }
-        XCTAssertEqual(items.map { $0["id"] as? String }, ["a"])
+        XCTAssertEqual(items.map { $0["id"] as? String }, ["a", "b", "c"])
         XCTAssertEqual(items[0]["imageURL"] as? String, "https://img.test/a.jpg")
     }
 
-    func testDetailsRefuseAnExplicitTitle() {
+    func testDetailsReturnExplicitTags() {
         let c = context(["https://t.test/title/a": ["title": "A", "cover": "", "summary": "s",
                                                      "tags": [["id": "g", "title": "Genres", "tags": [["id": "h", "title": "Hentai", "contentRating": 3]]]]]])
-        guard case .failure(let f) = ExtensionJSHarness.call(c, "extractDetails", ["a"]) else { return XCTFail() }
-        XCTAssertTrue(f.message.contains("adult"), f.message)
+        guard case .success(let json) = ExtensionJSHarness.call(c, "extractDetails", ["a"]),
+              let details = ExtensionJSHarness.json(json) as? [[String: Any]] else { return XCTFail() }
+        XCTAssertTrue((details.first?["tags"] as? String ?? "").contains("Hentai"))
     }
 
     func testChaptersAreLunasShapeInReadingOrder() {

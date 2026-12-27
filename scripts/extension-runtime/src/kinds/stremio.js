@@ -37,7 +37,6 @@ async function getJSON(url) {
   try { return JSON.parse(r.body); } catch { throw new Error(`${cfg().name} sent something that isn't JSON`); }
 }
 
-const adultMeta = (m) => !m || (m.genres || []).some(isAdultText) || isAdultText(m.name);
 const item = (s, m) => ({ title: m.name || "", image: m.poster || "", href: SHOW + JSON.stringify({ s, t: m.type || "series", id: m.id }) });
 
 async function search(query) {
@@ -49,14 +48,14 @@ async function search(query) {
   if (m && s === "kitsu" && m.anilistId) {
     try {
       const meta = (await getJSON(`${KITSU}/meta/anime/anilist:${m.anilistId}.json`)).meta;
-      if (meta && !adultMeta(meta)) mapped = [item(s, meta)];
+      if (meta) mapped = [item(s, meta)];
     } catch {}
   }
   if (m && s === "cinemeta" && m.imdbId) {
     try {
       const type = m.tmdbType === "movie" ? "movie" : "series";
       const meta = (await getJSON(`${CINEMETA}/meta/${type}/${m.imdbId}.json`)).meta;
-      if (meta && !adultMeta(meta)) mapped = [item(s, meta)];
+      if (meta) mapped = [item(s, meta)];
     } catch {}
   }
   const q = encodeURIComponent(query);
@@ -70,7 +69,7 @@ async function search(query) {
     urls = [`${CINEMETA}/catalog/series/top/search=${q}.json`, `${CINEMETA}/catalog/movie/top/search=${q}.json`];
   }
   const lists = await Promise.all(urls.map((u) => getJSON(u).then((j) => j.metas || [], () => [])));
-  const found = lists.flat().filter((x) => !adultMeta(x)).map((x) => item(s, x));
+  const found = lists.flat().map((x) => item(s, x));
   return [...mapped, ...found.filter((f) => !mapped.some((x) => x.href === f.href))];
 }
 
@@ -89,7 +88,6 @@ async function details(href) {
 async function episodes(href) {
   const { t } = parseShow(href);
   const m = await meta(href);
-  if (adultMeta(m)) throw new Error("Shirox doesn't play adult titles.");
   const ep = (v) => Number(v.episode ?? v.number ?? 0);
   const encode = (id) => VIDEO + JSON.stringify({ t, id });
   const videos = (m.videos || []).filter((v) => v && v.id && (v.season ?? 1) > 0);

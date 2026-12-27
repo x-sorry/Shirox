@@ -208,7 +208,8 @@ final class AniListProvider: MediaProvider {
             nextAiringEpisode: m.nextAiringEpisode.map { MediaAiringEpisode(episode: $0.episode) },
             relations: m.relations.map { mapRelations($0) },
             type: m.type,
-            format: m.format
+            format: m.format,
+            isAdult: m.isAdult
         )
     }
 
@@ -233,7 +234,8 @@ final class AniListProvider: MediaProvider {
             nextAiringEpisode: nil,
             relations: m.relations.map { mapRelations($0) },
             type: "MANGA",
-            format: m.format
+            format: m.format,
+            isAdult: m.isAdult
         )
     }
 

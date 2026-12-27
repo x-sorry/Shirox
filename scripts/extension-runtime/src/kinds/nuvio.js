@@ -5,7 +5,7 @@ const TMDB = "https://api.themoviedb.org/3";
 const IMAGE = "https://image.tmdb.org/t/p/w500";
 
 async function tmdb(path, query = "") {
-  const url = `${TMDB}${path}?api_key=${cfg().tmdbKey}&include_adult=false${query}`;
+  const url = `${TMDB}${path}?api_key=${cfg().tmdbKey}&include_adult=true${query}`;
   const r = await request({ url });
   if (r.status < 200 || r.status >= 300) throw new Error(`TMDB answered ${r.status}`);
   return JSON.parse(r.body);
@@ -22,13 +22,13 @@ async function search(query) {
   if (m && m.tmdbId && types().includes(m.tmdbType)) {
     try {
       const r = await tmdb(`/${m.tmdbType}/${m.tmdbId}`);
-      if (!r.adult) mapped = [item(m.tmdbType, r)];
+      mapped = [item(m.tmdbType, r)];
     } catch {}
   }
   let found = [];
   try {
     const r = await tmdb("/search/multi", `&query=${encodeURIComponent(query)}`);
-    found = (r.results || []).filter((x) => types().includes(x.media_type) && !x.adult).map((x) => item(x.media_type, x));
+    found = (r.results || []).filter((x) => types().includes(x.media_type)).map((x) => item(x.media_type, x));
   } catch (e) {
     if (!mapped.length) throw e;
   }
