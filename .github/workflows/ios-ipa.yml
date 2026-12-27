@@ -1,0 +1,94 @@
+name: Build unrestricted Shirox IPA
+
+on:
+  push:
+    branches:
+      - unrestricted-fork
+    paths:
+      - 'Shirox/**'
+      - 'ShiroxTests/**'
+      - 'scripts/extension-runtime/**'
+      - 'Shirox.xcodeproj/**'
+      - 'buildipa.sh'
+      - 'RESTRICTIONS.md'
+      - '.github/workflows/ios-ipa.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unrestricted-shirox-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build, test and package iOS app
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - name: Check out fork
+        uses: actions/checkout@v4
+        with:
+          ref: unrestricted-fork
+
+      - name: Select Xcode 26.6
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_26.6.app/Contents/Developer
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Rebuild bundled extension runtime
+        working-directory: scripts/extension-runtime
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+          node --check ../../Shirox/Resources/ExtensionRuntime.js
+
+      - name: Run iOS unit tests
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); xs=[x for group in d["devices"].values() for x in group if x["isAvailable"] and x["name"].startswith("iPhone")]; print(xs[0]["udid"] if xs else "")')"
+          if [ -z "$DEVICE_ID" ]; then
+            echo "No available iPhone Simulator device found"
+            exit 1
+          fi
+          echo "Testing on simulator $DEVICE_ID"
+          xcodebuild test \
+            -project Shirox.xcodeproj \
+            -scheme Shirox_iOS \
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+            -parallel-testing-enabled NO \
+            -resultBundlePath "$RUNNER_TEMP/ShiroxTests.xcresult" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Build unsigned IPA
+        run: ./buildipa.sh
+
+      - name: Validate IPA package
+        run: |
+          test -s build/Shirox.ipa
+          unzip -t build/Shirox.ipa
+          unzip -l build/Shirox.ipa | grep -E 'Payload/Shirox.app/Shirox$'
+          echo "IPA size: $(du -h build/Shirox.ipa | cut -f1)"
+
+      - name: Upload unsigned IPA and dSYMs
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shirox-unrestricted-iOS-unsigned
+          path: |
+            build/Shirox.ipa
+            build/dSYMs/**
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload XCTest results
+        if: always() && hashFiles('${{ runner.temp }}/ShiroxTests.xcresult/Info.plist') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shirox-XCTest-results
+          path: ${{ runner.temp }}/ShiroxTests.xcresult
+          if-no-files-found: warn
+          retention-days: 7
