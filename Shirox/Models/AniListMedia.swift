@@ -3,7 +3,7 @@ import Foundation
 struct AniListMedia: Identifiable, Codable {
     let id: Int
     let idMal: Int?
-    let isAdult: Bool?
+    var isAdult: Bool? = nil
     let title: AniListTitle
     let coverImage: AniListCoverImage
     let bannerImage: String?
